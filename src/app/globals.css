@@ -1,0 +1,293 @@
+@import "tailwindcss";
+
+/* ─────────────────────────────────────────────────────────────
+   Design tokens. Source of truth: Inspiration/moodboards/D1.png
+   Values marked "from:" are measured from the reference HTML.
+   ───────────────────────────────────────────────────────────── */
+@theme {
+  /* colour: D1 */
+  --color-void: #0b0b0c;
+  --color-surface: #141416;
+  --color-surface-2: #1c1c1f;
+  --color-line: #2a2a2e;
+  --color-bone: #edeae4;
+  --color-mute: #8a8a8f;
+  --color-yellow: #f2ff3d;
+  --color-pink: #ff4fa3;
+  --color-cyan: #3ec8ff;
+  --color-lilac: #b88cff;
+  --color-orange: #ff6a2b;
+  --color-ok: #4ade80;
+
+  /* type families (vars set by next/font in layout.tsx) */
+  --font-serif: var(--font-instrument), "Times New Roman", serif;
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-dmmono), ui-monospace, monospace;
+  --font-hand: var(--font-hand-face), cursive;
+  --font-signature: var(--font-signature-face), cursive;
+
+  /* fluid type scale, measured from D2–D8 at a 1440px viewport */
+  --text-display: clamp(3.5rem, 9.7vw, 9rem);
+  --text-display--line-height: 0.9;
+  --text-display--letter-spacing: -0.02em;
+  --text-h1: clamp(3rem, 6.7vw, 6rem);
+  --text-h1--line-height: 0.92;
+  --text-h1--letter-spacing: -0.02em;
+  --text-h2: clamp(2.25rem, 3.9vw, 3.5rem);
+  --text-h2--line-height: 1;
+  --text-h2--letter-spacing: -0.015em;
+  --text-h3: clamp(1.5rem, 2.2vw, 2rem);
+  --text-h3--line-height: 1.1;
+  --text-body: 1.125rem;
+  --text-body--line-height: 1.55;
+  --text-small: 0.875rem;
+  --text-small--line-height: 1.5;
+  --text-label: 0.75rem;
+  --text-label--line-height: 1.2;
+  --text-label--letter-spacing: 0.08em;
+
+  /* radius: Adrian uses 10–12px on small UI; D1 asks 20/24 on cards */
+  --radius-xs: 6px; /* from: rowan "Label Pill" */
+  --radius-sm: 12px; /* from: adrian */
+  --radius-md: 20px;
+  --radius-lg: 24px;
+  --radius-xl: 32px;
+
+  /* easing */
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1); /* from: rowan (17×) */
+  --ease-back: cubic-bezier(0.34, 1.56, 0.64, 1); /* from: rowan (84×), hover overshoot */
+  --ease-lens: cubic-bezier(0.3, 0.85, 0.3, 1); /* from: dao --lit transition */
+  --ease-morph: cubic-bezier(0.3, 0.9, 0.3, 1); /* from: dao #ring morph */
+  --ease-inout: cubic-bezier(0.76, 0, 0.24, 1); /* from: rowan */
+
+  --spacing-gutter: clamp(1.25rem, 5.5vw, 5rem); /* 80px side margin at 1440 */
+}
+
+/* animatable mask radius for the colour lens — dao transitions --lit 1.15s */
+@property --lit {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 0px;
+}
+
+/* ── base ───────────────────────────────────────────────────── */
+:root {
+  color-scheme: dark;
+  --accent: var(--color-yellow); /* per-page/project accent, overridden inline */
+
+  /* surfaces: from dao */
+  --glass: rgba(255, 255, 255, 0.028);
+  --glass-blur: blur(19px) saturate(1.1) brightness(0.58);
+  --glass-lift: inset 0 1px 0 rgba(255, 255, 255, 0.04);
+  --seam: inset 1px 0 0 rgba(0, 0, 0, 0.55);
+}
+
+html {
+  background: var(--color-void);
+  -webkit-text-size-adjust: 100%;
+  -webkit-tap-highlight-color: transparent; /* no grey flash on tap */
+}
+
+/* phones: taps fire without the double-tap-zoom delay; inputs at 16px so iOS doesn't zoom */
+a,
+button,
+[role="button"],
+label {
+  touch-action: manipulation;
+}
+input,
+textarea,
+select {
+  font-size: max(16px, 1em);
+}
+
+/* notch / home-indicator safe areas (viewport-fit=cover) */
+header nav {
+  padding-top: env(safe-area-inset-top);
+}
+footer {
+  padding-bottom: env(safe-area-inset-bottom);
+}
+
+body {
+  background: var(--color-void);
+  color: var(--color-bone);
+  font-family: var(--font-sans);
+  font-size: var(--text-body);
+  line-height: 1.55;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+::selection {
+  background: var(--color-yellow);
+  color: var(--color-void);
+}
+
+:focus-visible {
+  outline: 1.5px solid var(--accent);
+  outline-offset: 3px;
+  border-radius: 4px;
+}
+
+/* custom cursor on: hide the native one (not on fields) — from dao `body.lensing *` */
+html.has-cursor,
+html.has-cursor * {
+  cursor: none !important;
+}
+html.has-cursor :is(input, textarea, [contenteditable]) {
+  cursor: text !important;
+}
+
+html.menu-open {
+  overflow: hidden;
+}
+
+/* ── utilities ──────────────────────────────────────────────── */
+@utility glass {
+  background: var(--glass);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+  box-shadow: var(--glass-lift);
+}
+
+@utility hairline {
+  border-color: var(--color-line);
+}
+
+@utility mono-label {
+  font-family: var(--font-mono);
+  font-size: var(--text-label);
+  line-height: 1.2;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+@utility grey-work {
+  filter: grayscale(1) brightness(0.44) contrast(1.1); /* from: dao */
+}
+
+/* colour lens (dao card__lit mask): a colour layer revealed in a soft circle at --lx/--ly */
+@utility lens {
+  -webkit-mask-image: radial-gradient(circle var(--lit) at var(--lx, 50%) var(--ly, 50%), #000 0%, rgba(0, 0, 0, 0.92) 42%, rgba(0, 0, 0, 0.35) 74%, transparent 100%);
+  mask-image: radial-gradient(circle var(--lit) at var(--lx, 50%) var(--ly, 50%), #000 0%, rgba(0, 0, 0, 0.92) 42%, rgba(0, 0, 0, 0.35) 74%, transparent 100%);
+  transition: --lit 1.15s var(--ease-lens);
+}
+
+@keyframes fade-up {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: none; }
+}
+
+@utility gutter {
+  padding-inline: var(--spacing-gutter);
+}
+
+/* dao: the point falling through the scroll cue */
+@keyframes scrollfall {
+  0% { transform: translate(-50%, 0); opacity: 0; }
+  16% { opacity: 1; }
+  62% { transform: translate(-50%, 26px); opacity: 1; }
+  100% { transform: translate(-50%, 36px); opacity: 0; }
+}
+
+@keyframes marquee {
+  to { transform: translateX(-50%); }
+}
+
+/* D4/D5 faint star dust behind quiet sections: two tiled dot layers, no images */
+@utility stars {
+  background-image:
+    radial-gradient(1px 1px at 12% 18%, rgba(237, 234, 228, 0.5), transparent 60%),
+    radial-gradient(1px 1px at 68% 42%, rgba(237, 234, 228, 0.35), transparent 60%),
+    radial-gradient(1.5px 1.5px at 34% 76%, rgba(237, 234, 228, 0.3), transparent 60%),
+    radial-gradient(1px 1px at 88% 84%, rgba(237, 234, 228, 0.4), transparent 60%),
+    radial-gradient(1px 1px at 46% 8%, rgba(237, 234, 228, 0.25), transparent 60%);
+  background-size: 180px 160px, 230px 210px, 290px 250px, 150px 190px, 330px 270px;
+}
+
+/* D9-02 bottom sheet: native dialog sliding up, backdrop dims; exit animates too */
+.sheet {
+  translate: 0 0;
+  transition: translate 0.7s var(--ease-out), overlay 0.7s allow-discrete, display 0.7s allow-discrete;
+  &:not([open]) { translate: 0 105%; }
+  &::backdrop {
+    background: rgb(11 11 12 / 0.6);
+    backdrop-filter: blur(6px);
+    transition: opacity 0.5s, overlay 0.7s allow-discrete, display 0.7s allow-discrete;
+  }
+  &:not([open])::backdrop { opacity: 0; }
+}
+@starting-style {
+  .sheet[open] { translate: 0 105%; }
+  .sheet[open]::backdrop { opacity: 0; }
+}
+
+/* card → case hero morph (Next view-transitions guide); blur hides interpolation */
+::view-transition-group(.morph) {
+  animation-duration: 700ms;
+  animation-timing-function: var(--ease-out);
+}
+::view-transition-image-pair(.morph) {
+  animation-name: via-blur;
+}
+@keyframes via-blur {
+  30% { filter: blur(4px); }
+}
+
+/* hand-drawn yellow underline under a highlight phrase (D6) */
+.scribble {
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 8' preserveAspectRatio='none'%3E%3Cpath d='M1 5.5C40 2 90 3 199 4.5' fill='none' stroke='%23f2ff3d' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E") bottom / 100% 0.4em no-repeat;
+  padding-bottom: 0.15em;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+@keyframes shimmer {
+  from { background-position: 200% 0; }
+  to { background-position: -200% 0; }
+}
+
+/* Signed-in Library pages bring their own chrome (D17). */
+body:has([data-lib-app]) [data-site-chrome] {
+  display: none;
+}
+
+/* Library markdown (escaped HTML from marked). */
+.lib-prose { color: color-mix(in oklab, var(--color-bone) 85%, transparent); line-height: 1.6; }
+.lib-prose > * + * { margin-top: 0.8em; }
+.lib-prose strong { color: var(--color-bone); font-weight: 600; }
+.lib-prose a { color: var(--color-bone); text-decoration: underline; text-underline-offset: 3px; text-decoration-color: color-mix(in oklab, var(--color-bone) 35%, transparent); }
+.lib-prose a:hover { text-decoration-color: var(--color-bone); }
+.lib-prose ul { list-style: disc; padding-left: 1.2em; }
+.lib-prose ol { list-style: decimal; padding-left: 1.4em; }
+.lib-prose li + li { margin-top: 0.35em; }
+.lib-prose h3 { font-family: var(--font-serif); font-size: 1.5rem; color: var(--color-bone); margin-top: 1.4em; }
+.lib-prose h4 { font-weight: 600; color: var(--color-bone); }
+.lib-prose code { font-family: var(--font-mono); font-size: 0.85em; background: var(--color-surface-2); padding: 0.1em 0.35em; border-radius: 4px; }
+.lib-prose pre { background: var(--color-surface-2); padding: 1em; border-radius: 12px; overflow-x: auto; font-size: 0.85rem; }
+.lib-prose pre code { background: none; padding: 0; }
+.lib-prose blockquote { border-left: 2px solid var(--color-line); padding-left: 1em; color: var(--color-mute); }
+.lib-prose table { display: block; overflow-x: auto; border-collapse: collapse; font-size: 0.9rem; }
+.lib-prose th, .lib-prose td { border-bottom: 1px solid var(--color-line); padding: 0.5em 0.8em; text-align: left; vertical-align: top; }
+.lib-prose th { font-family: var(--font-mono); font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--color-mute); }
+.lib-prose hr { border-color: var(--color-line); }
+
+@keyframes palette-in {
+  from { opacity: 0; transform: translateY(-8px) scale(0.98); }
+  to { opacity: 1; transform: none; }
+}
+
+@keyframes lib-in {
+  from { opacity: 0; }
+}
