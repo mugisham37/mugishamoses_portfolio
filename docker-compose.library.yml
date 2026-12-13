@@ -1,0 +1,13 @@
+# Library database (dev). Port 5435 so it never collides with other local Postgres instances (5432/5433 are taken).
+services:
+  library-pg:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: library
+      POSTGRES_PASSWORD: library
+      POSTGRES_DB: library
+    ports: ["5435:5432"]
+    volumes: [library-pg:/var/lib/postgresql/data]
+    restart: unless-stopped
+volumes:
+  library-pg:
