@@ -6,7 +6,8 @@ import { Heading } from "@/components/atoms/Heading";
 import { Label } from "@/components/atoms/Label";
 import { Thumb } from "@/components/library/atoms/Thumb";
 import { accentOf } from "@/lib/library/format";
-import { publicItems, type PublicItem } from "@/lib/library/public";
+import { publicItems, publicOutcomes, type PublicItem } from "@/lib/library/public";
+import { ARTIFACTS, type Artifact } from "@/content/library/artifacts";
 
 export const metadata: Metadata = {
   title: "Toolkit",
@@ -15,6 +16,8 @@ export const metadata: Metadata = {
 };
 
 const SHELVES = [
+  ["campaign", "Campaigns", "Plays chained into bigger results."],
+  ["play", "Plays", "Tools combined in stages to get a specific result."],
   ["kit", "Kits", "Component systems I extracted from my projects."],
   ["component", "Components", "Building blocks from those kits."],
   ["tool", "Tools I use", "Apps and services in my daily stack."],
@@ -23,8 +26,9 @@ const SHELVES = [
 
 /** Public toolkit: only what the owner switched public in the Library (see lib/library/public.ts). */
 export default async function ToolkitPage() {
-  const items = await publicItems();
+  const [items, outcomes] = await Promise.all([publicItems(), publicOutcomes()]);
   if (!items.length) notFound();
+  const lbl = (a: string) => ARTIFACTS[a as Artifact]?.label ?? a;
   return (
     <div className="gutter pt-32 pb-24">
       <Label className="text-bone/60">Toolkit · {items.length}</Label>
@@ -42,6 +46,28 @@ export default async function ToolkitPage() {
           </section>
         );
       })}
+      {outcomes.length > 0 && (
+        <section className="mt-20" aria-labelledby="shelf-outcomes">
+          <Heading id="shelf-outcomes" size="h2" sup={outcomes.length}>What these tools make</Heading>
+          <p className="mt-2 text-bone/65">Results built by chaining them: one tool&apos;s output is the next one&apos;s input.</p>
+          <ul className="mt-8 grid gap-5 md:grid-cols-2 xl:grid-cols-3">
+            {outcomes.map((o) => (
+              <li key={o.key} className="rounded-md border border-bone/10 bg-surface p-5">
+                <h3 className="font-serif text-2xl">{o.title}</h3>
+                <p className="mt-1 text-sm text-bone/65">{o.pitch}</p>
+                <ol className="mt-4 space-y-1.5 text-sm">
+                  {o.steps.map((s) => (
+                    <li key={`${s.from}${s.to}`}>
+                      <span className="text-bone/55">{lbl(s.from)} → {lbl(s.to)}</span>
+                      {s.tools.length > 0 && <>: {s.tools.slice(0, 3).map((t, i) => <span key={t.slug}>{i > 0 && ", "}<Link href={`/toolkit/${t.slug}`} className="underline decoration-bone/30 underline-offset-4 hover:decoration-bone">{t.title}</Link></span>)}</>}
+                    </li>
+                  ))}
+                </ol>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
     </div>
   );
 }
