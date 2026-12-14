@@ -246,8 +246,18 @@ export async function setVisibility(itemIds: number[], visibility: "private" | "
   const ids = itemIds.map(id);
   // locked items and non-public kinds are refused by the query itself, so a forged id can't publish them
   const rows = await sql`update items set visibility = ${visibility}
-    where id = any(${ids}) and locked is null and kind::text = any(${PUBLIC_KINDS}) returning id`;
+    where id = any(${ids}) and locked is null and not owner_only and kind::text = any(${PUBLIC_KINDS}) returning id`;
   updateTag("library");
   updateTag("toolkit");
   return rows.length;
+}
+
+// ---------- combination engine (owner): keep or drop a candidate play
+
+export async function setCandidate(key: string, status: "new" | "promoted" | "dismissed") {
+  await sameOrigin();
+  await requireOwner();
+  if (!["new", "promoted", "dismissed"].includes(status) || typeof key !== "string" || key.length > 600) throw new Error("Bad candidate");
+  await sql`update play_candidates set status = ${status} where key = ${key}`;
+  updateTag("library");
 }

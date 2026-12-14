@@ -9,6 +9,8 @@ import { Signed } from "@/components/library/organisms/Signed";
 import { cn } from "@/lib/cn";
 import { accentOf, isoDate, pricingLabel } from "@/lib/library/format";
 import { TASK_FILTERS, taskData, type TaskRow } from "@/lib/library/tasks";
+import { CardRail } from "@/components/library/molecules/ItemCard";
+import { playsForTask } from "@/lib/library/plays";
 import type { SessionUser } from "@/lib/library/session";
 
 export const metadata: Metadata = { title: "Task" };
@@ -27,7 +29,7 @@ async function Task({ u, slug, q }: { u: SessionUser; slug: string; q: Q }) {
   const sort = COLS.some(([k]) => k === one(q.sort)) ? one(q.sort) : "stage";
   const dir = one(q.dir) === "desc" ? -1 : 1;
   const open = one(q.open);
-  const d = await taskData(u, slug, on);
+  const [d, plays] = await Promise.all([taskData(u, slug, on), playsForTask(slug)]);
   if (!d) notFound();
   const { task, rows, total } = d;
 
@@ -65,6 +67,13 @@ async function Task({ u, slug, q }: { u: SessionUser; slug: string; q: Q }) {
           <a href={`/library/export/${slug}${on.size ? `?f=${[...on].join(",")}` : ""}`} className="mono-label text-[0.68rem] text-bone/75 hover:text-bone">Export CSV <Icon name="download" className="inline size-3.5" /></a>
         </div>
       </div>
+
+      {plays.length > 0 && (
+        <section className="mt-8" aria-label="Plays for this task">
+          <p className="mb-3 mono-label text-[0.7rem] text-bone/70">Plays for this task · {plays.length}</p>
+          <CardRail items={plays} eyebrow={(c) => String(c.meta?.effort ?? "")} />
+        </section>
+      )}
 
       <div className="mt-6 flex flex-wrap items-center gap-2">
         {TASK_FILTERS.map(([k, l]) => (

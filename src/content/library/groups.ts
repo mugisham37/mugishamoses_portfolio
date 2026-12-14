@@ -115,7 +115,7 @@ export const PRICING_LABEL: Record<string, string> = {
 };
 
 /** Kinds the owner may switch public (shown on /toolkit). */
-export const PUBLIC_KINDS = ["kit", "component", "tool", "repo"];
+export const PUBLIC_KINDS = ["kit", "component", "tool", "repo", "play", "campaign"];
 
 export const KIND_LABEL: Record<string, string> = {
   tool: "TOOL",
@@ -131,4 +131,7 @@ export const KIND_LABEL: Record<string, string> = {
   job: "JOB",
   kit: "KIT",
   component: "COMPONENT",
+  play: "PLAY",
+  campaign: "CAMPAIGN",
+  reel: "REEL",
 };
