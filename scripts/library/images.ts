@@ -73,6 +73,9 @@ async function sources(
   i: Row,
 ): Promise<[string, () => Promise<Buffer | null>][]> {
   const s: [string, () => Promise<Buffer | null>][] = [];
+  // kits/components: their gallery page is the only picture (needs the template's dev server running)
+  if (i.kind === "kit" || i.kind === "component")
+    return i.url ? [["screenshot", () => Promise.race([shot(i.url!), new Promise<null>((r) => setTimeout(() => r(null), 40_000))])]] : [];
   const yt =
     (i.meta?.youtube as string | null) ??
     i.url?.match(/(?:v=|youtu\.be\/)([\w-]{11})/)?.[1];
