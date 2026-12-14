@@ -12,6 +12,7 @@ export function Thumb({
   author,
   book,
   size = "md",
+  base = "/library/img",
   className,
 }: {
   id: number;
@@ -22,6 +23,8 @@ export function Thumb({
   author?: string;
   book?: boolean;
   size?: "sm" | "md";
+  /** image route: /library/img (session) or /toolkit/img (public items only) */
+  base?: string;
   className?: string;
 }) {
   if (!hasImage)
@@ -29,7 +32,7 @@ export function Thumb({
   return (
     // eslint-disable-next-line @next/next/no-img-element
     <img
-      src={`/library/img/${id}${size === "sm" ? "?s=1" : ""}`}
+      src={`${base}/${id}${size === "sm" ? "?s=1" : ""}`}
       alt=""
       loading="lazy"
       decoding="async"

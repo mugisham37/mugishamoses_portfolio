@@ -1,11 +1,14 @@
 import { Label } from "@/components/atoms/Label";
 import { LocalTime } from "@/components/atoms/LocalTime";
 import { StatusDot } from "@/components/atoms/StatusDot";
+import Link from "next/link";
 import { site } from "@/content/site";
+import { publicItems } from "@/lib/library/public";
 import { BackToTop } from "./BackToTop";
 
 /* D5 page end: one mono row, then a giant handwritten "Moses" cropped by the viewport. */
-export function Footer() {
+export async function Footer() {
+  const toolkit = (await publicItems()).length;
   return (
     <footer data-site-chrome className="relative overflow-hidden">
       <div className="gutter flex flex-wrap items-center justify-between gap-x-8 gap-y-3 py-6">
@@ -15,6 +18,11 @@ export function Footer() {
             {site.city} · <LocalTime timeZone={site.timeZone} />
           </Label>
           {site.available && <StatusDot />}
+          {toolkit > 0 && (
+            <Link href="/toolkit" className="hover:text-bone">
+              <Label className="text-bone/80">Toolkit · {toolkit}</Label>
+            </Link>
+          )}
         </span>
         <BackToTop />
       </div>
