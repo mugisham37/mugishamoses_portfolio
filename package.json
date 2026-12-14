@@ -12,7 +12,8 @@
     "library:sync": "node --no-warnings scripts/library/sync.ts",
     "library:test": "node --no-warnings --test scripts/library/*.test.ts",
     "library:images": "node --no-warnings scripts/library/images.ts",
-    "library:invite": "node --no-warnings scripts/library/invite.ts"
+    "library:invite": "node --no-warnings scripts/library/invite.ts",
+    "library:combine": "node --no-warnings scripts/library/combine.ts"
   },
   "dependencies": {
     "@gsap/react": "^2.1.2",

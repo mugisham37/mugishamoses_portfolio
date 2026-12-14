@@ -1,6 +1,8 @@
-// npm run library:sync — reads ~/Desktop/Tools into Postgres. Never writes to Tools/.
+// npm run library:sync — reads Tools, templates, Instagram reels and the plays content into Postgres. Never writes to sources.
+// A source folder that's absent is skipped: its items stay as they are (the database is the record, folders are imports).
 // Owner data (pins, notes, ratings, removals, inbox) is never touched.
 import "../db/env.ts";
+import { existsSync } from "node:fs";
 import { dirname, join, normalize } from "node:path";
 import postgres from "postgres";
 import {
@@ -10,6 +12,9 @@ import {
   type StageRule,
 } from "../../src/content/library/tasks.ts";
 import { readKits } from "./kits.ts";
+import { combine } from "./combine.ts";
+import { candidates, playItems, playLinks } from "./plays.ts";
+import { readReels } from "./reels.ts";
 import { hash, type Item, readAll } from "./sources.ts";
 
 const TOOLS = process.env.TOOLS_DIR ?? `${process.env.HOME}/Desktop/Tools`;
@@ -17,10 +22,16 @@ const sql = postgres(process.env.DATABASE_URL!, { onnotice: () => {}, max: 4 });
 
 const TEMPLATES =
   process.env.TEMPLATES_DIR ?? `${process.env.HOME}/Desktop/Coding/Development/Template`;
-const tools = readAll(TOOLS);
-const kits = readKits(TEMPLATES);
+const INSTAGRAM = process.env.INSTAGRAM_DIR ?? `${process.env.HOME}/Desktop/Instagram`;
+const toolsOk = existsSync(TOOLS);
+const kitsOk = existsSync(TEMPLATES);
+const tools = toolsOk ? readAll(TOOLS) : { items: [] as Item[], skipped: [], notes: {} as Record<string, string> };
+const kits = kitsOk ? readKits(TEMPLATES) : { items: [] as Item[], notes: [`skipped: ${TEMPLATES} not found`] };
+const reels = readReels(INSTAGRAM);
 const { skipped, notes } = tools;
-const all = [...tools.items, ...kits.items];
+const all = [...tools.items, ...kits.items, ...reels.items, ...playItems()];
+if (!toolsOk) console.log(`tools: ${TOOLS} not found, keeping the tool cards already in the database`);
+if (!reels.ok) console.log(`reels: ${INSTAGRAM}/transcripts not found, keeping existing reels`);
 const started = Date.now();
 
 const removals = new Set(
@@ -166,12 +177,18 @@ await sql.begin(async (tx) => {
 
   // files that disappeared
   const present = items.map((i) => i.sourcePath);
-  const gone =
-    await tx`update items set missing_at = now() where missing_at is null and not (source_path = any(${present})) returning id`;
+  // only sources that were actually read can lose items
+  const gone = await tx`update items set missing_at = now() where missing_at is null and not (source_path = any(${present}))
+    and ((${toolsOk} and source_path !~ '^(kits|reels|plays|campaigns)/')
+      or (${kitsOk} and source_path like 'kits/%')
+      or (${reels.ok} and source_path like 'reels/%')
+      or source_path ~ '^(plays|campaigns)/')
+    returning id`;
   (globalThis as { goneCount?: number }).goneCount = gone.length;
 
   // links
-  await tx`delete from links`;
+  const syncedIds = items.map((i) => idOf.get(i.sourcePath)!).filter(Boolean);
+  await tx`delete from links where from_id = any(${syncedIds})`;
   const linkRows: { from_id: number; to_id: number; relation: string }[] = [];
   const seen = new Set<string>();
   for (const i of items) {
@@ -190,7 +207,29 @@ await sql.begin(async (tx) => {
   for (let k = 0; k < linkRows.length; k += 500)
     await tx`insert into links ${tx(linkRows.slice(k, k + 500))}`;
 
-  // tasks
+  // plays → tools (step/alt + stage), plays → reels (evidence), campaigns → plays; slugs resolved against everything live
+  const bySlug = new Map((await tx<{ id: number; slug: string; source_path: string }[]>`select id::int, slug, source_path from items where missing_at is null`).flatMap((r) => [[r.slug, r.id], [r.source_path, r.id]] as const));
+  const playRows: { from_id: number; to_id: number; relation: string; stage: string | null }[] = [];
+  const gaps: string[] = [];
+  const pairSeen = new Set<string>();
+  for (const l of playLinks()) {
+    const from = idOf.get(`plays/${l.from}`) ?? idOf.get(`campaigns/${l.from}`);
+    const to = bySlug.get(l.to) ?? bySlug.get(slugOf.get(`plays/${l.to}`) ?? "");
+    if (!from) continue;
+    if (!to) { gaps.push(`${l.from} → ${l.to}`); continue; }
+    if (pairSeen.has(`${from}-${to}`)) continue;
+    pairSeen.add(`${from}-${to}`);
+    playRows.push({ from_id: from, to_id: to, relation: l.relation, stage: l.stage });
+  }
+  // reels → the tool cards they introduced (cards carry source.ref = reel id)
+  if (reels.ok)
+    await tx`insert into links (from_id, to_id, relation)
+      select r.id, t.id, 'introduced' from items r join items t on t.source->>'ref' = r.meta->>'reelId' and t.kind::text <> 'reel'
+      where r.kind = 'reel' and r.missing_at is null and t.missing_at is null on conflict do nothing`;
+  for (let k = 0; k < playRows.length; k += 500) await tx`insert into links ${tx(playRows.slice(k, k + 500))} on conflict do nothing`;
+  (globalThis as { gaps?: string[] }).gaps = gaps;
+
+  // tasks: rebuilt from everything live in the database, so a skipped source keeps its task places
   await tx`delete from task_items`;
   for (const [pos, t] of TASKS.entries()) {
     await tx`insert into tasks (slug, title, accent, position, stages, blurb)
@@ -204,25 +243,36 @@ await sql.begin(async (tx) => {
     item_id: number;
     rank: number;
   }[] = [];
+  const live = await tx<Row[]>`select id::int, slug, kind::text, subcategory, sections->'path' as path, tags, position
+    from items where missing_at is null and kind::text <> all(${["play", "campaign", "reel"]})`;
   for (const t of TASKS) {
-    for (const i of items) {
-      const slug = slugOf.get(i.sourcePath)!;
+    for (const i of live) {
       // slug rules win, so a hand-placed item lands in its named stage
       const stage =
-        t.stages.find((s) => s.slug?.includes(slug) && matches(s, i)) ??
+        t.stages.find((s) => s.slug?.includes(i.slug) && matches(s, i)) ??
         t.stages.find((s) => matches(s, i));
-      if (stage)
-        taskRows.push({
-          task: t.slug,
-          stage: stage.name,
-          item_id: idOf.get(i.sourcePath)!,
-          rank: i.position ?? 999,
-        });
+      if (stage) taskRows.push({ task: t.slug, stage: stage.name, item_id: i.id, rank: i.position ?? 999 });
     }
   }
   for (let k = 0; k < taskRows.length; k += 500)
     await tx`insert into task_items ${tx(taskRows.slice(k, k + 500))}`;
   (globalThis as { taskRows?: typeof taskRows }).taskRows = taskRows;
+
+  // combination engine: candidates from every live tool; status (promoted/dismissed) is owner data and kept
+  const toolRows = await tx<{ slug: string; title: string; kind: string; subcategory: string | null; pricing: string | null; reel: boolean; using: boolean }[]>`
+    select i.slug, i.title, i.kind::text, i.subcategory, i.pricing, i.source->>'type' = 'instagram' as reel,
+      exists (select 1 from user_item ui join users u on u.id = ui.user_id where ui.item_id = i.id and u.role = 'owner' and ui.flag = 'using') as using
+    from items i where i.missing_at is null and i.kind::text = any(${["tool", "repo", "component"]})`;
+  const written = new Set(
+    (await tx<{ s: string }[]>`select string_agg(t.slug, '+' order by t.slug) s from links l join items t on t.id = l.to_id
+      join items p on p.id = l.from_id where p.kind = 'play' and l.relation = 'step' group by p.id`).map((r) => r.s),
+  );
+  const cands = candidates(toolRows.map((r) => ({ ...r, reelProven: r.reel })), written);
+  for (const c of cands)
+    await tx`insert into play_candidates (key, template, title, chain, score) values (${c.key}, ${c.template}, ${c.title}, ${tx.json(c.chain as never)}, ${c.score})
+      on conflict (key) do update set title = excluded.title, chain = excluded.chain, score = excluded.score, seen_at = now()`;
+  await tx`delete from play_candidates where status = 'new' and not (key = any(${cands.map((c) => c.key)}))`;
+  (globalThis as { cands?: number }).cands = cands.length;
 
   // notes
   for (const [key, body] of Object.entries(notes)) {
@@ -235,17 +285,18 @@ await sql.begin(async (tx) => {
     await tx`insert into users (email, role) values (${owner}, 'owner') on conflict (email) do update set role = 'owner'`;
 });
 
-function matches(s: StageRule, i: Item): boolean {
-  const slug = slugOf.get(i.sourcePath)!;
+type Row = { id: number; slug: string; kind: string; subcategory: string | null; path: string[] | null; tags: string[]; position: number | null };
+function matches(s: StageRule, i: Row): boolean {
+  const slug = i.slug;
   if (s.kind && !s.kind.includes(i.kind)) return false;
   if (s.only && !s.only.includes(i.kind)) return false;
   const sub =
-    `${i.subcategory ?? ""} ${(i.sections.path as string[] | undefined)?.join(" ") ?? ""}`
+    `${i.subcategory ?? ""} ${i.path?.join(" ") ?? ""}`
       .toLowerCase()
       .replace(/_/g, " ");
   const bySub = s.sub?.some((x) => sub.includes(x));
   const bySlug = s.slug?.some(
-    (x) => slug === x || slug.startsWith(`${x}-`) || i.slugBase === x,
+    (x) => slug === x || slug.startsWith(`${x}-`),
   );
   const byTag = s.tag?.some((x) => i.tags.includes(x));
   if (!s.sub && !s.slug && !s.tag) return Boolean(s.kind);
@@ -270,7 +321,10 @@ const perTask = Object.fromEntries(
 const kinds: Record<string, number> = {};
 for (const i of items) kinds[i.kind] = (kinds[i.kind] ?? 0) + 1;
 const report = {
-  tools_dir: TOOLS,
+  tools_dir: toolsOk ? TOOLS : `${TOOLS} (not found, skipped)`,
+  reels: reels.items.length,
+  play_gaps: (globalThis as { gaps?: string[] }).gaps ?? [],
+  candidates: (globalThis as { cands?: number }).cands ?? 0,
   templates_dir: TEMPLATES,
   kit_notes: kits.notes,
   ms: Date.now() - started,
@@ -294,6 +348,7 @@ const report = {
   ),
 };
 await sql`insert into sync_runs (finished_at, report) values (now(), ${sql.json(report as never)})`;
+const comb = await combine(sql);
 await sql.end();
 
 console.log(
@@ -304,6 +359,9 @@ console.log(
   `skipped ${skipped.length} files (templates, indexes, notes, code project); broken links: ${broken.length}`,
 );
 if (kits.notes.length) console.log("kits:", kits.notes);
+console.log(`plays: ${report.play_gaps.length} unresolved tool links · ${report.candidates} candidate plays · ${report.reels} reels`);
+if (report.play_gaps.length) console.log("play gaps:", report.play_gaps);
+console.log(`combinations: ${comb.outcomes} outcomes · ${comb.paths} paths · ${comb.combos.toExponential(2)} tool combinations · ${comb.c1_orphans.length} orphan tools`);
 if (report.thin_tasks.length)
   console.log("thin tasks (< 8 items):", report.thin_tasks);
 if (report.empty_stages.length)
