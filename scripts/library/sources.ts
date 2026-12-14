@@ -34,7 +34,10 @@ export type Kind =
   | "platform"
   | "job"
   | "kit"
-  | "component";
+  | "component"
+  | "play"
+  | "campaign"
+  | "reel";
 
 export type Item = {
   sourcePath: string;
