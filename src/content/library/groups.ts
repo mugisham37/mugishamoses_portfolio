@@ -1,7 +1,7 @@
 // The 7 Library groups (D12-01). Shared by the sync script and the app: keep it import-free.
 
 export type GroupKey =
-  "design" | "web" | "motion" | "ai" | "dev" | "career" | "learning";
+  "design" | "web" | "motion" | "ai" | "dev" | "career" | "learning" | "kits";
 
 export const GROUPS: {
   key: GroupKey;
@@ -59,6 +59,13 @@ export const GROUPS: {
     accent: "bone",
     lens: ["learner"],
   },
+  {
+    key: "kits",
+    label: "Kits",
+    short: "KITS",
+    accent: "lilac",
+    lens: ["designer", "engineer"],
+  },
 ];
 
 /** Toolkit_MD top folder → group. 06 Cross-Industry is mostly inspiration sites, so Design. */
@@ -107,6 +114,9 @@ export const PRICING_LABEL: Record<string, string> = {
   unknown: "PRICE ?",
 };
 
+/** Kinds the owner may switch public (shown on /toolkit). */
+export const PUBLIC_KINDS = ["kit", "component", "tool", "repo"];
+
 export const KIND_LABEL: Record<string, string> = {
   tool: "TOOL",
   repo: "REPO",
@@ -119,4 +129,6 @@ export const KIND_LABEL: Record<string, string> = {
   learning_list: "LEARNING LIST",
   platform: "PLATFORM",
   job: "JOB",
+  kit: "KIT",
+  component: "COMPONENT",
 };

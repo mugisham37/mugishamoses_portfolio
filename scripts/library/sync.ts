@@ -9,12 +9,18 @@ import {
   WARN_SLUGS,
   type StageRule,
 } from "../../src/content/library/tasks.ts";
+import { readKits } from "./kits.ts";
 import { hash, type Item, readAll } from "./sources.ts";
 
 const TOOLS = process.env.TOOLS_DIR ?? `${process.env.HOME}/Desktop/Tools`;
 const sql = postgres(process.env.DATABASE_URL!, { onnotice: () => {}, max: 4 });
 
-const { items: all, skipped, notes } = readAll(TOOLS);
+const TEMPLATES =
+  process.env.TEMPLATES_DIR ?? `${process.env.HOME}/Desktop/Coding/Development/Template`;
+const tools = readAll(TOOLS);
+const kits = readKits(TEMPLATES);
+const { skipped, notes } = tools;
+const all = [...tools.items, ...kits.items];
 const started = Date.now();
 
 const removals = new Set(
@@ -125,6 +131,7 @@ await sql.begin(async (tx) => {
       family,
       owner_only: i.ownerOnly,
       position: i.position,
+      locked: i.locked ?? null,
     };
     const h = hash(JSON.stringify(row));
     const [r] = await tx<{ id: number; inserted: boolean }[]>`
@@ -134,7 +141,7 @@ await sql.begin(async (tx) => {
         url = excluded.url, github = excluded.github, industries = excluded.industries, tags = excluded.tags, pricing = excluded.pricing,
         pricing_detail = excluded.pricing_detail, status = excluded.status, verified_on = excluded.verified_on, verified_kind = excluded.verified_kind,
         source = excluded.source, sections = excluded.sections, meta = excluded.meta, warnings = excluded.warnings, family = excluded.family,
-        owner_only = excluded.owner_only, position = excluded.position, content_hash = excluded.content_hash, updated_at = now(), missing_at = null
+        owner_only = excluded.owner_only, position = excluded.position, locked = excluded.locked, content_hash = excluded.content_hash, updated_at = now(), missing_at = null
       where items.content_hash is distinct from excluded.content_hash or items.missing_at is not null
       returning id, (xmax = 0) as inserted`;
     if (r) {
@@ -148,6 +155,9 @@ await sql.begin(async (tx) => {
     { id: number; source_path: string }[]
   >`select id, source_path from items`;
   for (const r of rows) idOf.set(r.source_path, r.id);
+
+  // locked items can never stay public (visibility itself is owner data)
+  await tx`update items set visibility = 'private' where locked is not null and visibility <> 'private'`;
 
   // parents (platform → learning list)
   for (const i of items)
@@ -261,6 +271,8 @@ const kinds: Record<string, number> = {};
 for (const i of items) kinds[i.kind] = (kinds[i.kind] ?? 0) + 1;
 const report = {
   tools_dir: TOOLS,
+  templates_dir: TEMPLATES,
+  kit_notes: kits.notes,
   ms: Date.now() - started,
   kinds,
   added,
@@ -291,6 +303,7 @@ console.log("kinds:", kinds);
 console.log(
   `skipped ${skipped.length} files (templates, indexes, notes, code project); broken links: ${broken.length}`,
 );
+if (kits.notes.length) console.log("kits:", kits.notes);
 if (report.thin_tasks.length)
   console.log("thin tasks (< 8 items):", report.thin_tasks);
 if (report.empty_stages.length)

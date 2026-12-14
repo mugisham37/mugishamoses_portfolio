@@ -32,7 +32,9 @@ export type Kind =
   | "game"
   | "learning_list"
   | "platform"
-  | "job";
+  | "job"
+  | "kit"
+  | "component";
 
 export type Item = {
   sourcePath: string;
@@ -60,6 +62,8 @@ export type Item = {
   parentPath?: string;
   /** relative .md links found in the body, resolved to Tools-relative paths */
   links: { path: string; relation: string }[];
+  /** reason the item can never be public (kits only) */
+  locked?: string | null;
 };
 
 export type Skipped = { path: string; reason: string };
