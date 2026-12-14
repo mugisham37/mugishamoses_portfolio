@@ -18,6 +18,8 @@ const BROWSE = [
   ["Films", "/library/films", ["film", "game"]],
   ["Learning", "/library/browse?g=learning", ["platform"]],
   ["Kits", "/library/kits", ["kit", "component"]],
+  ["Plays", "/library/plays", ["play", "campaign"]],
+  ["Reels", "/library/plays?view=reels", ["reel"]],
   ["Jobs", "/library/jobs", ["job"]],
 ] as const;
 
@@ -94,6 +96,20 @@ export async function LibraryHome({ user, seed }: { user: SessionUser; seed: str
       <section aria-labelledby="recent-h" className="rounded-lg border border-bone/10 p-5">
         <h2 id="recent-h" className="font-serif text-4xl">Recently added</h2>
         <ul className="mt-4 border-t border-bone/10">{d.recent.map((c, i) => <ListRow key={c.id} c={c} n={i + 1} />)}</ul>
+      </section>
+
+      <section aria-labelledby="combine-h" className="grid gap-3 sm:grid-cols-3">
+        <h2 id="combine-h" className="sr-only">Combinations</h2>
+        {([
+          ["Outcomes", "/library/outcomes", "Everything your tools make together, route by route"],
+          ["What can I make?", "/library/combine", "Pick tools, see what they reach and what's missing"],
+          ["Map", "/library/outcomes/map", "Results as nodes, tools as the links between them"],
+        ] as const).map(([l, href, sub]) => (
+          <Link key={l} href={href} className="rounded-md border border-bone/10 bg-surface p-4 hover:border-bone/30">
+            <span className="font-serif text-2xl">{l}</span>
+            <span className="mt-1 block text-sm text-bone/60">{sub}</span>
+          </Link>
+        ))}
       </section>
 
       <section aria-labelledby="browse-h">

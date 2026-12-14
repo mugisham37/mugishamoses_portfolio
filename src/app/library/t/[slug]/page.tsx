@@ -25,6 +25,14 @@ import {
 import { ActionBar } from "@/components/library/organisms/ActionBar";
 import { Signed } from "@/components/library/organisms/Signed";
 import { CopyLine, VisibilitySwitch } from "@/components/library/molecules/KitControls";
+import { Moves, StagePipeline } from "@/components/library/organisms/PlayViews";
+import { MOVES } from "@/content/library/moves";
+import type { PlayStage } from "@/content/library/plays";
+import { linksFrom, linksTo } from "@/lib/library/plays";
+import { toolCombos } from "@/lib/library/combos";
+import { OUTCOMES as OUTCOME_LIST } from "@/content/library/outcomes";
+import { ArtifactChip } from "@/components/library/organisms/CombineViews";
+import type { Artifact } from "@/content/library/artifacts";
 import { KIND_LABEL, PUBLIC_KINDS } from "@/content/library/groups";
 import { cn } from "@/lib/cn";
 import { accentOf, groupOf, isoDate } from "@/lib/library/format";
@@ -259,7 +267,7 @@ async function ItemView({ slug }: { slug: string }) {
                   </span>
                 ))}
           </div>
-          {!["film", "book", "prompt", "job", "kit", "component"].includes(it.kind) && (
+          {!["film", "book", "prompt", "job", "kit", "component", "play", "campaign", "reel"].includes(it.kind) && (
             <p className="mt-5">
               <FreshDot verified={it.verified_on} withLabel />
             </p>
@@ -356,6 +364,16 @@ async function ItemView({ slug }: { slug: string }) {
           </Box>
         </div>
       )}
+      {it.kind === "play" && <PlayBody it={it} num={num} />}
+      {it.kind === "campaign" && <CampaignBody it={it} />}
+      {it.kind === "reel" && <ReelBody it={it} num={num} />}
+      {MOVES[it.slug] && (
+        <Section n={num()} title="How to use it">
+          <Moves moves={MOVES[it.slug]} />
+        </Section>
+      )}
+      {["tool", "repo", "component", "kit", "learning_list", "platform"].includes(it.kind) && <UsedIn id={it.id} />}
+      {["tool", "repo", "component", "kit", "learning_list", "platform", "prompt", "guide"].includes(it.kind) && <Combines id={it.id} slug={it.slug} num={num} />}
       {it.kind === "component" && <ComponentBody meta={meta} num={num} />}
       {it.kind === "kit" && <KitBody it={it} owner={owner} num={num} />}
       {["tool", "repo", "platform", "learning_list", "game"].includes(
@@ -376,7 +394,7 @@ async function ItemView({ slug }: { slug: string }) {
       )}
 
       {/* ---------- alternatives & companions */}
-      {(d.related.length > 0 || d.family.length > 0) && (
+      {!["play", "campaign", "reel"].includes(it.kind) && (d.related.length > 0 || d.family.length > 0) && (
         <Section title="Alternatives & companions">
           <CardRail
             items={[
@@ -986,5 +1004,183 @@ async function KitBody({ it, owner, num }: { it: Detail; owner: boolean; num: ()
         </Section>
       ))}
     </>
+  );
+}
+
+// ---------- plays, campaigns, reels
+
+async function PlayBody({ it, num }: { it: Detail; num: () => string }) {
+  const links = await linksFrom(it.id);
+  const s = it.sections as { stages?: PlayStage[]; proof?: string; check?: string; upgrade?: string | null };
+  const meta = it.meta as { effort?: string; origin?: string; check?: string; personas?: string[] };
+  const tools = new Map(links.filter((l) => l.relation === "step" || l.relation === "alt").map((l) => [l.slug, l]));
+  const reels = links.filter((l) => l.relation === "evidence");
+  return (
+    <>
+      <Section n={num()} title="The play">
+        <p className="mb-5 mono-label text-[0.65rem] text-bone/60">
+          {meta.origin === "discovered" ? "Discovered: no reel made this combination" : "From reels"} · {meta.effort} · {meta.personas?.join(" · ")}
+        </p>
+        <StagePipeline stages={s.stages ?? []} tools={tools} />
+        {OUTCOME_LIST.filter((o) => o.plays?.includes(it.slug)).map((o) => (
+          <p key={o.key} className="mt-4 text-sm text-bone/70">
+            Every other route and swap-in for this result: <Link href={`/library/outcomes/${o.key}`} className="underline decoration-bone/30 underline-offset-4 hover:decoration-bone">{o.title} →</Link>
+          </p>
+        ))}
+      </Section>
+      <div className="grid gap-5 pt-8 md:grid-cols-2">
+        <Box n={num()} title="Reality check" badge={meta.check === "warn" ? "⚠ Read first" : "✅ Solid"}>
+          <p className="text-sm text-bone/85">{s.check}</p>
+          {s.upgrade && <p className="mt-3 text-sm text-bone/65">Better than the source: {s.upgrade}</p>}
+        </Box>
+        <Box n={num()} title="Proof to show">
+          <p className="text-sm text-bone/85">{s.proof}</p>
+        </Box>
+      </div>
+      {reels.length > 0 && (
+        <Section n={num()} title={`Evidence · ${reels.length} reels`}>
+          <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            {reels.map((r) => (
+              <li key={r.id}>
+                <Link href={`/library/t/${r.slug}`} className="block rounded-md border border-bone/10 bg-surface/50 p-4 hover:border-bone/30">
+                  <span className="mono-label text-[0.6rem] text-bone/55">{r.recall}</span>
+                  <span className="mt-1 block text-sm text-bone/85">{r.title}</span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </Section>
+      )}
+    </>
+  );
+}
+
+async function CampaignBody({ it }: { it: Detail }) {
+  const plays = (await linksFrom(it.id)).filter((l) => l.kind === "play").sort((a, b) => Number(a.stage) - Number(b.stage));
+  return (
+    <Section title={`${plays.length} plays, in order`}>
+      <ol className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
+        {plays.map((p, i) => (
+          <li key={p.id}><ItemCard c={p} eyebrow={`Step ${i + 1}`} className="h-full" /></li>
+        ))}
+      </ol>
+    </Section>
+  );
+}
+
+async function ReelBody({ it, num }: { it: Detail; num: () => string }) {
+  const s = it.sections as { what?: string; analysis?: string };
+  const [out, inn] = await Promise.all([linksFrom(it.id), linksTo(it.id)]);
+  const tools = out.filter((l) => l.relation === "introduced");
+  const plays = inn.filter((l) => l.kind === "play");
+  return (
+    <>
+      <div className="grid gap-5 pt-8 lg:grid-cols-2">
+        <Box n={num()} title="What they said">
+          <p className="whitespace-pre-line text-sm leading-relaxed text-bone/85">{s.what}</p>
+        </Box>
+        {s.analysis && (
+          <Box n={num()} title="Analysis">
+            <Prose md={s.analysis} />
+          </Box>
+        )}
+      </div>
+      {tools.length > 0 && (
+        <Section n={num()} title={`Tools it introduced · ${tools.length}`}>
+          <CardRail items={tools} />
+        </Section>
+      )}
+      {plays.length > 0 && (
+        <Section n={num()} title={`Used as evidence in · ${plays.length}`}>
+          <CardRail items={plays} />
+        </Section>
+      )}
+    </>
+  );
+}
+
+async function UsedIn({ id }: { id: number }) {
+  const rows = await linksTo(id);
+  const plays = rows.filter((r) => r.kind === "play");
+  const reels = rows.filter((r) => r.kind === "reel");
+  if (!plays.length && !reels.length) return null;
+  return (
+    <div className="grid gap-5 pt-8 md:grid-cols-2">
+      {plays.length > 0 && (
+        <Box title="Used in plays" badge={String(plays.length)}>
+          <ul className="space-y-2 text-sm">
+            {plays.map((p) => (
+              <li key={p.id}>
+                <Link href={`/library/t/${p.slug}`} className="underline decoration-bone/30 underline-offset-4 hover:decoration-bone">{p.title}</Link>
+                <span className="ml-2 mono-label text-[0.58rem] text-bone/55">{p.stage}{p.relation === "alt" ? " · swap-in" : ""}</span>
+              </li>
+            ))}
+          </ul>
+        </Box>
+      )}
+      {reels.length > 0 && (
+        <Box title="Seen in reels" badge={String(reels.length)}>
+          <ul className="space-y-2 text-sm">
+            {reels.map((r) => (
+              <li key={r.id}><Link href={`/library/t/${r.slug}`} className="underline decoration-bone/30 underline-offset-4 hover:decoration-bone">{r.title}</Link></li>
+            ))}
+          </ul>
+        </Box>
+      )}
+    </div>
+  );
+}
+
+/** Where this tool sits in the combinations map: what it turns into what, the outcomes it slots into, and its neighbours. */
+async function Combines({ id, slug, num }: { id: number; slug: string; num: () => string }) {
+  const d = await toolCombos(id, slug);
+  if (!d || !d.cap.edges.length) return null;
+  const byOutcome = new Map<string, { title: string; steps: string[] }>();
+  for (const s of d.slots) byOutcome.set(s.key, { title: s.title, steps: [...(byOutcome.get(s.key)?.steps ?? []), s.step] });
+  return (
+    <Section n={num()} title="Combines with">
+      <p className="text-sm text-bone/65">
+        What it does in a chain{d.cap.basis === "shelf" ? " (inferred from its shelf)" : d.cap.basis === "card" ? " (read from its card)" : ""}:
+      </p>
+      <ul className="mt-3 flex flex-wrap gap-2">
+        {d.cap.edges.map(([a, b]) => (
+          <li key={`${a}${b}`} className="flex items-center gap-1.5 rounded-md border border-bone/10 px-2 py-1"><ArtifactChip a={a} /><span aria-hidden className="text-bone/35">→</span><ArtifactChip a={b} /></li>
+        ))}
+        {d.cap.polish.map((a) => <li key={a} className="flex items-center gap-1.5 rounded-md border border-dashed border-bone/15 px-2 py-1 text-sm text-bone/60">polishes <ArtifactChip a={a} /></li>)}
+      </ul>
+      {byOutcome.size > 0 && (
+        <>
+          <h3 className="mt-8 font-serif text-xl">Slots into {byOutcome.size} outcome{byOutcome.size === 1 ? "" : "s"}</h3>
+          <ul className="mt-3 grid gap-2 text-sm sm:grid-cols-2 lg:grid-cols-3">
+            {[...byOutcome.entries()].map(([k, o]) => (
+              <li key={k}>
+                <Link href={`/library/outcomes/${k}`} className="underline decoration-bone/30 underline-offset-4 hover:decoration-bone">{o.title}</Link>
+                <span className="ml-2 mono-label text-[0.55rem] text-bone/50">{o.steps.map((s) => s.replace(">", " → ")).join(" · ")}</span>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+      <div className="mt-8 grid gap-5 md:grid-cols-2">
+        {d.fedBy.length > 0 && <Box title="Takes work from" badge={String(d.fedBy.reduce((a, r) => a + r.n, 0))}><Neighbours rows={d.fedBy} dir="tools make this" /></Box>}
+        {d.feeds.length > 0 && <Box title="Hands work to" badge={String(d.feeds.reduce((a, r) => a + r.n, 0))}><Neighbours rows={d.feeds} dir="tools use this" /></Box>}
+      </div>
+    </Section>
+  );
+}
+
+function Neighbours({ rows, dir }: { rows: { via: Artifact; n: number; tools: { slug: string; title: string }[] }[]; dir: string }) {
+  return (
+    <ul className="space-y-3 text-sm">
+      {rows.map((r) => (
+        <li key={r.via}>
+          <ArtifactChip a={r.via} href={`/library/outcomes/map?a=${r.via}`} />
+          <span className="ml-2 mono-label text-[0.55rem] text-bone/50">{r.n} {dir}</span>
+          <p className="mt-1 flex flex-wrap gap-x-2 gap-y-0.5">
+            {r.tools.map((t) => <Link key={t.slug} href={`/library/t/${t.slug}`} className="text-bone/75 underline decoration-bone/20 underline-offset-4 hover:decoration-bone">{t.title}</Link>)}
+          </p>
+        </li>
+      ))}
+    </ul>
   );
 }
