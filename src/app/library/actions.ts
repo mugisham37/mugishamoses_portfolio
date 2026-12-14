@@ -2,6 +2,7 @@
 import { execFile } from "node:child_process";
 import { updateTag } from "next/cache";
 import { headers } from "next/headers";
+import { PUBLIC_KINDS } from "@/content/library/groups";
 import { requireOwner, verifySession, visibleKinds } from "@/lib/library/dal";
 import { sql } from "@/lib/library/db";
 
@@ -233,4 +234,20 @@ export async function retryImage(itemId: number) {
   );
   const [r] = await sql<{ failed: string | null }[]>`select failed from images where item_id = ${n}`;
   return { ok: !r?.failed };
+}
+
+// ---------- visibility (owner): what /toolkit shows
+
+export async function setVisibility(itemIds: number[], visibility: "private" | "public") {
+  await sameOrigin();
+  await requireOwner();
+  if (visibility !== "private" && visibility !== "public") throw new Error("Bad visibility");
+  if (!Array.isArray(itemIds) || itemIds.length > 1000) throw new Error("Bad ids");
+  const ids = itemIds.map(id);
+  // locked items and non-public kinds are refused by the query itself, so a forged id can't publish them
+  const rows = await sql`update items set visibility = ${visibility}
+    where id = any(${ids}) and locked is null and kind::text = any(${PUBLIC_KINDS}) returning id`;
+  updateTag("library");
+  updateTag("toolkit");
+  return rows.length;
 }

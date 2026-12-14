@@ -91,7 +91,7 @@ async function Browse({ u, q }: { u: SessionUser; q: Q }) {
     return href({ f: [...n].join(","), n: null });
   };
 
-  const toolkit = sql`i.kind::text = any(${["tool", "repo", "learning_list"]})`;
+  const toolkit = sql`i.kind::text = any(${["tool", "repo", "learning_list", "kit", "component"]})`;
   const lensSql =
     lens === "all"
       ? sql``

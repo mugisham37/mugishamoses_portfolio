@@ -24,12 +24,14 @@ import {
 } from "@/components/library/molecules/Toggles";
 import { ActionBar } from "@/components/library/organisms/ActionBar";
 import { Signed } from "@/components/library/organisms/Signed";
-import { KIND_LABEL } from "@/content/library/groups";
+import { CopyLine, VisibilitySwitch } from "@/components/library/molecules/KitControls";
+import { KIND_LABEL, PUBLIC_KINDS } from "@/content/library/groups";
 import { cn } from "@/lib/cn";
 import { accentOf, groupOf, isoDate } from "@/lib/library/format";
 import { renderMd } from "@/lib/library/markdown";
 import {
   getItem,
+  kitParts,
   mine as getMine,
   type Card,
   type Detail,
@@ -257,7 +259,7 @@ async function ItemView({ slug }: { slug: string }) {
                   </span>
                 ))}
           </div>
-          {!["film", "book", "prompt", "job"].includes(it.kind) && (
+          {!["film", "book", "prompt", "job", "kit", "component"].includes(it.kind) && (
             <p className="mt-5">
               <FreshDot verified={it.verified_on} withLabel />
             </p>
@@ -281,6 +283,11 @@ async function ItemView({ slug }: { slug: string }) {
           {it.kind === "job" && owner && (
             <div className="mt-6">
               <AppliedDate itemId={it.id} value={m?.applied_on ?? null} />
+            </div>
+          )}
+          {owner && PUBLIC_KINDS.includes(it.kind) && (
+            <div className="mt-6">
+              <VisibilitySwitch ids={[it.id]} value={it.visibility} label="On /toolkit" locked={it.locked} />
             </div>
           )}
         </div>
@@ -349,6 +356,8 @@ async function ItemView({ slug }: { slug: string }) {
           </Box>
         </div>
       )}
+      {it.kind === "component" && <ComponentBody meta={meta} num={num} />}
+      {it.kind === "kit" && <KitBody it={it} owner={owner} num={num} />}
       {["tool", "repo", "platform", "learning_list", "game"].includes(
         it.kind,
       ) && <ToolBody it={it} s={s} num={num} />}
@@ -900,3 +909,82 @@ function WhereToGet({ title, author }: { title: string; author: string }) {
   );
 }
 
+
+// ---------- kits
+
+function ComponentBody({ meta, num }: { meta: Record<string, unknown>; num: () => string }) {
+  const files = (meta.files as string[] | undefined) ?? [];
+  const deps = (meta.deps as string[] | undefined) ?? [];
+  return (
+    <div className="grid gap-5 pt-8 lg:grid-cols-2">
+      <Box n={num()} title="Use it" badge={String(meta.layer ?? "")}>
+        {typeof meta.install === "string" ? (
+          <CopyLine text={meta.install} />
+        ) : (
+          <p className="text-sm text-bone/70">No registry item of its own: copy the files below to the same paths.</p>
+        )}
+        {deps.length > 0 && (
+          <>
+            <p className="mt-4 mono-label text-[0.62rem] text-bone/55">npm · {deps.length}</p>
+            <div className="mt-2"><CopyLine text={`pnpm add ${deps.join(" ")}`} /></div>
+          </>
+        )}
+        <p className="mt-4 text-sm text-bone/65">
+          Needs the kit theme and the <code>@/*</code> alias. From {String(meta.kit)}
+          {meta.licence ? ` · ${String(meta.licence)}` : ""}.
+        </p>
+      </Box>
+      <Box n={num()} title="Files" badge={String(files.length)}>
+        <ul className="max-h-80 space-y-1 overflow-y-auto font-mono text-[0.72rem] text-bone/80">
+          {files.map((f) => <li key={f} className="break-all">{f}</li>)}
+        </ul>
+        {files.length > 0 && <div className="mt-3"><CopyLine text={files.join(" ")} /></div>}
+      </Box>
+    </div>
+  );
+}
+
+async function KitBody({ it, owner, num }: { it: Detail; owner: boolean; num: () => string }) {
+  const parts = await kitParts(it.id);
+  const meta = it.meta as Record<string, unknown>;
+  const byCat = new Map<string, typeof parts>();
+  for (const p of parts) byCat.set(p.subcategory ?? "Other", [...(byCat.get(p.subcategory ?? "Other") ?? []), p]);
+  const state = (ps: typeof parts) => {
+    const open = ps.filter((p) => !p.locked);
+    return open.every((p) => p.visibility === "public") ? "public" : open.every((p) => p.visibility === "private") ? "private" : "mixed";
+  };
+  return (
+    <>
+      <div className="grid gap-5 pt-8 lg:grid-cols-2">
+        <Box n={num()} title="Set up once">
+          {typeof meta.themeInstall === "string" ? <CopyLine text={meta.themeInstall} /> : <p className="text-sm text-bone/70">Copy the theme files (styles, tailwind preset) first.</p>}
+          <p className="mt-4 text-sm text-bone/65">
+            Run the kit&apos;s gallery (<code>pnpm dev</code> in its folder) so install links resolve.
+            {(meta.stack as string[] | undefined)?.length ? ` Stack: ${(meta.stack as string[]).join(" · ")}.` : ""}
+          </p>
+        </Box>
+        <Box n={num()} title="Licence" badge={String(meta.licence ?? "—")}>
+          <p className="text-sm text-bone/80">{String(meta.credit ?? "No credit line set in kit.json.")}</p>
+          <p className="mt-3 mono-label text-[0.62rem] text-bone/55">
+            {parts.length} components · {Number(meta.locked ?? 0)} locked private · {parts.filter((p) => p.visibility === "public").length} public
+          </p>
+          {owner && <div className="mt-4"><VisibilitySwitch ids={[it.id, ...parts.filter((p) => !p.locked).map((p) => p.id)]} value={state(parts) === "mixed" ? "mixed" : it.visibility} label="Whole kit" /></div>}
+        </Box>
+      </div>
+      {[...byCat].map(([cat, ps]) => (
+        <Section key={cat} title={`${cat} · ${ps.length}`}>
+          {owner && ps.some((p) => !p.locked) && (
+            <div className="mb-4"><VisibilitySwitch ids={ps.filter((p) => !p.locked).map((p) => p.id)} value={state(ps)} label={`All ${cat}`} /></div>
+          )}
+          <ul className="grid gap-5 sm:grid-cols-2 xl:grid-cols-4">
+            {ps.map((p) => (
+              <li key={p.id}>
+                <ItemCard c={p} eyebrow={p.locked ? "Locked private" : p.visibility === "public" ? "Public" : "Private"} className="h-full" />
+              </li>
+            ))}
+          </ul>
+        </Section>
+      ))}
+    </>
+  );
+}

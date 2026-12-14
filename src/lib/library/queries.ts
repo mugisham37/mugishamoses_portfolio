@@ -53,6 +53,8 @@ export type Detail = Card & {
   owner_only: boolean;
   source_path: string;
   updated_at: string;
+  visibility: "private" | "public";
+  locked: string | null;
 };
 
 async function itemBySlug(slug: string) {
@@ -62,7 +64,7 @@ async function itemBySlug(slug: string) {
   cacheLife("minutes");
   const [row] = await sql<Detail[]>`
     select ${CARD}, i.url, i.github, i.industries, i.tags, i.pricing_detail, i.verified_kind, i.source,
-      i.sections, i.warnings, i.family, i.parent_id::int, i.owner_only, i.source_path, i.updated_at::text,
+      i.sections, i.warnings, i.family, i.parent_id::int, i.owner_only, i.source_path, i.updated_at::text, i.visibility, i.locked,
       i.missing_at is not null as gone
     from items i where i.slug = ${slug}`;
   if (!row || (row as Detail & { gone: boolean }).gone) return null;
@@ -195,4 +197,18 @@ export async function collection(kinds: string[]) {
 export async function libraryNote(key: string) {
   const [r] = await sql<{ body: string }[]>`select body from library_notes where key = ${key}`;
   return r?.body ?? null;
+}
+
+// ---------- kits
+
+export type Part = Card & { visibility: "private" | "public"; locked: string | null };
+
+/** A kit's components (owner view: with visibility + lock). */
+export async function kitParts(kitId: number) {
+  const u = await verifySession();
+  const rows = await sql<Part[]>`
+    select ${CARD}, i.visibility, i.locked from links l join items i on i.id = l.from_id
+    where l.to_id = ${kitId} and l.relation = 'part_of' and ${scope(u)}
+    order by i.position nulls last, i.title`;
+  return JSON.parse(JSON.stringify(rows)) as Part[];
 }

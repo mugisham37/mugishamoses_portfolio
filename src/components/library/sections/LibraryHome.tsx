@@ -17,6 +17,7 @@ const BROWSE = [
   ["Books", "/library/books", ["book"]],
   ["Films", "/library/films", ["film", "game"]],
   ["Learning", "/library/browse?g=learning", ["platform"]],
+  ["Kits", "/library/kits", ["kit", "component"]],
   ["Jobs", "/library/jobs", ["job"]],
 ] as const;
 
