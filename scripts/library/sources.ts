@@ -37,7 +37,8 @@ export type Kind =
   | "component"
   | "play"
   | "campaign"
-  | "reel";
+  | "reel"
+  | "skill";
 
 export type Item = {
   sourcePath: string;

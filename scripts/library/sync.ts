@@ -15,6 +15,7 @@ import { readKits } from "./kits.ts";
 import { combine } from "./combine.ts";
 import { candidates, playItems, playLinks } from "./plays.ts";
 import { readReels } from "./reels.ts";
+import { readSkills } from "./skills.ts";
 import { hash, type Item, readAll } from "./sources.ts";
 
 const TOOLS = process.env.TOOLS_DIR ?? `${process.env.HOME}/Desktop/Tools`;
@@ -28,10 +29,13 @@ const kitsOk = existsSync(TEMPLATES);
 const tools = toolsOk ? readAll(TOOLS) : { items: [] as Item[], skipped: [], notes: {} as Record<string, string> };
 const kits = kitsOk ? readKits(TEMPLATES) : { items: [] as Item[], notes: [`skipped: ${TEMPLATES} not found`] };
 const reels = readReels(INSTAGRAM);
+const SKILLS = process.env.SKILLS_DIR ?? `${process.env.HOME}/Desktop/Coding/Skills`;
+const skills = readSkills(SKILLS);
 const { skipped, notes } = tools;
-const all = [...tools.items, ...kits.items, ...reels.items, ...playItems()];
+const all = [...tools.items, ...kits.items, ...reels.items, ...skills.items, ...playItems()];
 if (!toolsOk) console.log(`tools: ${TOOLS} not found, keeping the tool cards already in the database`);
 if (!reels.ok) console.log(`reels: ${INSTAGRAM}/transcripts not found, keeping existing reels`);
+console.log(`skills: ${skills.notes.join("; ")}`);
 const started = Date.now();
 
 const removals = new Set(
@@ -113,7 +117,8 @@ let added = 0,
 const idOf = new Map<string, number>();
 await sql.begin(async (tx) => {
   for (const i of items) {
-    const sections = rewriteDeep(i.sections, i.sourcePath) as Record<
+    // skill text is installed as-is elsewhere, so its relative links must stay untouched
+    const sections = (i.kind === "skill" ? i.sections : rewriteDeep(i.sections, i.sourcePath)) as Record<
       string,
       unknown
     >;
@@ -179,7 +184,8 @@ await sql.begin(async (tx) => {
   const present = items.map((i) => i.sourcePath);
   // only sources that were actually read can lose items
   const gone = await tx`update items set missing_at = now() where missing_at is null and not (source_path = any(${present}))
-    and ((${toolsOk} and source_path !~ '^(kits|reels|plays|campaigns)/')
+    and ((${toolsOk} and source_path !~ '^(kits|reels|plays|campaigns|skills|skillpacks)/')
+      or (${skills.ok} and source_path ~ '^(skills|skillpacks)/')
       or (${kitsOk} and source_path like 'kits/%')
       or (${reels.ok} and source_path like 'reels/%')
       or source_path ~ '^(plays|campaigns)/')
@@ -206,6 +212,14 @@ await sql.begin(async (tx) => {
   }
   for (let k = 0; k < linkRows.length; k += 500)
     await tx`insert into links ${tx(linkRows.slice(k, k + 500))}`;
+
+  // files each skill ships with (references, scripts, evals): rebuilt for the skills read in this run
+  if (skills.ok) {
+    const ids = [...skills.files.keys()].map((p) => idOf.get(p)).filter((x): x is number => Boolean(x));
+    await tx`delete from item_files where item_id = any(${ids})`;
+    const fileRows = [...skills.files.entries()].flatMap(([p, fs]) => (idOf.get(p) ? fs.map((f) => ({ item_id: idOf.get(p)!, path: f.path, body: f.body, bytes: Buffer.byteLength(f.body) })) : []));
+    for (let k = 0; k < fileRows.length; k += 200) await tx`insert into item_files ${tx(fileRows.slice(k, k + 200))}`;
+  }
 
   // plays → tools (step/alt + stage), plays → reels (evidence), campaigns → plays; slugs resolved against everything live
   const bySlug = new Map((await tx<{ id: number; slug: string; source_path: string }[]>`select id::int, slug, source_path from items where missing_at is null`).flatMap((r) => [[r.slug, r.id], [r.source_path, r.id]] as const));
