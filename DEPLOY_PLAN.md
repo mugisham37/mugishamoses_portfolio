@@ -1,6 +1,6 @@
 # Deploy: portfolio + Library on Railway
 
-> Status (2026-12-15): plan. Nothing created on Railway yet.
+> Status (2026-12-15): **live** at https://web-production-43a8c2ea.up.railway.app — project `mugishamoses_portfolio` (f9cbc8e1-…), services `web` (GitHub main, auto-deploy, pre-deploy `npm run db:migrate`) + `Postgres` (PG 18, data restored: 2,584 items, 885 images, 1,999 skill files). TCP proxy `crossover.proxy.rlwy.net:32283` kept for syncing from the laptop. Still to set by you: RESEND_API_KEY, LIBRARY_MAIL_FROM, LIBRARY_OWNER_EMAIL, CONTACT_TO/FROM, GITHUB_CLIENT_ID/SECRET (new OAuth app), LIBRARY_PUBLIC_TEASER.
 
 ## 0. What was checked
 
