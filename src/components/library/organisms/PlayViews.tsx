@@ -23,6 +23,7 @@ export function StagePipeline({ stages, tools, href = (s) => `/library/t/${s}`, 
         {stages.map((s, i) => {
           const main = s.tools.map((t) => tools.get(t)).filter((t): t is ToolRef => Boolean(t));
           const alt = (s.alt ?? []).map((t) => tools.get(t)).filter((t): t is ToolRef => Boolean(t));
+          const skills = (s.skills ?? []).map((t) => tools.get(t)).filter((t): t is ToolRef => Boolean(t));
           return (
             <li key={s.name} className="relative flex flex-col rounded-md border border-bone/10 bg-surface/60 p-4 md:after:absolute md:after:top-6 md:after:-right-3.5 md:after:z-10 md:after:text-bone/50 md:after:content-['→'] md:last:after:content-none">
               <p className="mono-label text-[0.62rem] text-[color:var(--tone)]">{String(i + 1).padStart(2, "0")} · {s.name}</p>
@@ -33,7 +34,13 @@ export function StagePipeline({ stages, tools, href = (s) => `/library/t/${s}`, 
                 {(s.missing ?? []).map((m) => (
                   <li key={m} className="rounded-sm border border-dashed border-bone/25 px-2 py-1.5 text-xs text-bone/60" title="Named by the source, no card yet">{m} · no card</li>
                 ))}
-                {!main.length && !alt.length && !(s.missing ?? []).length && <li className="text-xs text-bone/50">Method only, no tool needed.</li>}
+                {skills.length > 0 && (
+                  <li className="pt-1">
+                    <p className="mono-label text-[0.55rem] text-lilac/90">with an agent</p>
+                    <ul className="mt-1.5 space-y-1.5">{skills.map((t) => <ToolChip key={t.id} t={t} href={href(t.slug)} base={base} alt />)}</ul>
+                  </li>
+                )}
+                {!main.length && !alt.length && !skills.length && !(s.missing ?? []).length && <li className="text-xs text-bone/50">Method only, no tool needed.</li>}
               </ul>
             </li>
           );

@@ -9,6 +9,8 @@ export type PlayStage = {
   tools: string[];
   /** swap-ins on the same job */
   alt?: string[];
+  /** agent skills (Library skill slugs) that do this stage */
+  skills?: string[];
   /** tools named by the source but not in the Library yet */
   missing?: string[];
 };
@@ -857,3 +859,7 @@ export const LOCKED_REELS: Record<string, string> = {
   Dd1Vu5euX4q: "Manipulation tactics: for defence, not use.",
   DfzZ85LR5OX: "Workplace power moves: for defence, not use.",
 };
+
+// Agent skills per stage live in playSkills.ts (generated); a stage's own `skills` wins.
+import { PLAY_SKILLS } from "./playSkills.ts";
+for (const p of PLAYS) for (const s of p.stages) s.skills ??= PLAY_SKILLS[p.slug]?.[s.name];

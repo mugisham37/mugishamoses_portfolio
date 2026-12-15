@@ -37,7 +37,10 @@ export function playItems(): Item[] {
 export function playLinks() {
   const out: { from: string; to: string; relation: string; stage: string | null }[] = [];
   for (const p of PLAYS) {
-    for (const s of p.stages) for (const t of [...s.tools, ...(s.alt ?? [])]) out.push({ from: p.slug, to: t, relation: s.tools.includes(t) ? "step" : "alt", stage: s.name });
+    for (const s of p.stages) {
+      for (const t of [...s.tools, ...(s.alt ?? [])]) out.push({ from: p.slug, to: t, relation: s.tools.includes(t) ? "step" : "alt", stage: s.name });
+      for (const k of s.skills ?? []) out.push({ from: p.slug, to: k, relation: "skill", stage: s.name });
+    }
     for (const r of p.reels) out.push({ from: p.slug, to: `reels/${r}`, relation: "evidence", stage: null });
   }
   for (const c of CAMPAIGNS) c.plays.forEach((p, i) => out.push({ from: c.slug, to: p, relation: "step", stage: String(i + 1) }));

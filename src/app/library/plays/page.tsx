@@ -16,7 +16,8 @@ export default function PlaysPage({ searchParams }: PageProps<"/library/plays">)
       {async (u) => {
         const q = await searchParams;
         const view = VIEWS.find((v) => v === q.view) ?? "plays";
-        const { rows } = await collection(["play", "campaign", "reel"]);
+        const { rows: all } = await collection(["play", "campaign", "reel"]);
+        const rows = all.filter((r) => !r.meta?.pack); // skill packs live on /library/skills
         const plays = rows.filter((r) => r.kind === "play");
         const shown =
           view === "campaigns" ? rows.filter((r) => r.kind === "campaign")
