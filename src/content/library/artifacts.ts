@@ -1,6 +1,7 @@
 // Artifacts and capabilities (COMBINATIONS_PLAN §1): what each tool takes in and puts out.
 // A combination is a chain where one tool's output is the next tool's input. Import-free: shared by the sync and the app.
 import { RESEARCHED } from "./researched.ts";
+import { SKILL_CAPS } from "./skillCaps.ts";
 
 // Edge strings read "in>out"; "a|b>c" is shorthand for a>c and b>c. "x>x" is a polish step (improves without changing type).
 
@@ -312,7 +313,7 @@ export type Cap = { edges: Edge[]; basis: "set" | "card" | "shelf" | "none" };
  *  Each edge keeps where it came from, so a step can rank hand-set and shelf matches above keyword ones. */
 export function capOf(t: { slug: string; kind: string; subcategory: string | null; text: string }): Cap {
   const sub = (t.subcategory ?? "").toLowerCase().replace(/_/g, " ");
-  const set = TOOL_CAPS[t.slug] ?? RESEARCHED[t.slug]?.edges;
+  const set = TOOL_CAPS[t.slug] ?? RESEARCHED[t.slug]?.edges ?? SKILL_CAPS[t.slug];
   const shelf = SHELF_CAPS[sub] ?? KIND_CAPS[`${t.kind}:${sub}`] ?? KIND_CAPS[t.kind] ?? (sub.startsWith("free learning") ? ["idea>skill"] : null);
   // a researched profile is a deliberate reading of the card, so keyword guesses no longer apply
   const card = !set && (t.kind === "tool" || t.kind === "repo") ? KEYWORD_CAPS.filter(([re]) => re.test(t.text)).flatMap(([, e]) => e) : [];

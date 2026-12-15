@@ -6,7 +6,7 @@ import { REEL_THEMES } from "../../src/content/library/plays.ts";
 
 export type Tool = { id: number; slug: string; title: string; kind: string; subcategory: string | null; text: string; score: number };
 /** tools: everyone who can do the step, best first; sure: how many of the first are hand-set or shelf matches (the rest matched on card keywords). */
-export type Step = { from: Artifact; to: Artifact; tools: string[]; sure: number };
+export type Step = { from: Artifact; to: Artifact; tools: string[]; sure: number; skills: string[] };
 export type Path = { steps: Step[]; polish: { at: Artifact; tools: string[] }[]; combos: number; score: number };
 
 export const MAX_STEPS = 6;
@@ -63,9 +63,11 @@ export function paths(o: Pick<OutcomeDef, "from" | "goal" | "via">, g: ReturnTyp
       if (!via.every((v) => trail.includes(v))) return;
       const steps = trail.slice(1).map((b, i) => {
         const ts = slot(trail[i], b);
-        return { from: trail[i], to: b, tools: ts.map((t) => t.slug), sure: ts.filter((t) => g.src.get(`${t.id}:${trail[i]}>${b}`) !== "card").length };
+        // skills are a second way to do a step ("with an agent"), listed apart so tool counts stay honest
+        const tools = ts.filter((t) => t.kind !== "skill");
+        return { from: trail[i], to: b, tools: tools.map((t) => t.slug), sure: tools.filter((t) => g.src.get(`${t.id}:${trail[i]}>${b}`) !== "card").length, skills: ts.filter((t) => t.kind === "skill").map((t) => t.slug) };
       });
-      const n = steps.reduce((p, s) => p * s.tools.length, 1);
+      const n = steps.reduce((p, s) => p * (s.tools.length || s.skills.length), 1);
       total++;
       combos += n;
       for (const s of steps) usedEdges.add(`${s.from}>${s.to}`);
@@ -104,6 +106,7 @@ export function coverage(tools: Tool[], g: ReturnType<typeof graph>, results: Ma
   const used = new Set<string>();
   for (const r of results.values()) for (const e of r.usedEdges) used.add(e);
   const orphans = tools
+    .filter((t) => t.kind !== "skill")
     .filter((t) => !g.caps.get(t.id)!.edges.some(([a, b]) => used.has(`${a}>${b}`)))
     .map((t) => ({ slug: t.slug, title: t.title, subcategory: t.subcategory, why: g.caps.get(t.id)!.edges.length ? "edges off every path" : "no capability" }));
   const produced = new Set([...g.byEdge.keys()].map((k) => k.split(">")[1]));
@@ -118,6 +121,8 @@ export function coverage(tools: Tool[], g: ReturnType<typeof graph>, results: Ma
     c3_no_path: [...results.entries()].filter(([, r]) => r.total === 0).map(([o]) => o),
     c4_thin_steps: thin,
     c6_basis: basis,
+    c7_skills: tools.filter((t) => t.kind === "skill").length,
+    c7_unplaced: tools.filter((t) => t.kind === "skill" && !g.caps.get(t.id)!.edges.some(([a, b]) => used.has(`${a}>${b}`))).map((t) => t.slug),
     // platforms, components and kits are defined by their kind, so only tools, repos, prompts and guides can be guessed
     c6_inferred: tools.filter((t) => ["tool", "repo", "prompt", "guide"].includes(t.kind) && ["shelf", "none"].includes(g.caps.get(t.id)!.basis)).map((t) => t.slug),
     paths: [...results.values()].reduce((a, r) => a + r.total, 0),
@@ -139,7 +144,7 @@ export async function combine(sql: SQL) {
       exists (select 1 from user_item ui join users u on u.id = ui.user_id where ui.item_id = i.id and u.role = 'owner' and ui.flag = 'using') as using,
       exists (select 1 from links l join items p on p.id = l.from_id where l.to_id = i.id and p.kind = 'play') as inplay
     from items i where i.missing_at is null
-      and i.kind::text = any(${["tool", "repo", "prompt", "guide", "platform", "learning_list", "component", "kit"]})`;
+      and i.kind::text = any(${["tool", "repo", "prompt", "guide", "platform", "learning_list", "component", "kit", "skill"]})`;
   const tools: Tool[] = rows.map((r) => ({
     id: r.id, slug: r.slug, title: r.title, kind: r.kind, subcategory: r.subcategory, text: r.text,
     score: (r.using ? 3 : 0) + (r.reel ? 2 : 0) + (r.inplay ? 1 : 0) + (r.pricing === "free_open_source" || r.pricing === "free" ? 1 : 0),
@@ -151,8 +156,15 @@ export async function combine(sql: SQL) {
   const live = new Set((await sql<{ slug: string }[]>`select slug from items where kind = 'play' and missing_at is null`).map((r) => r.slug));
   const evidenced = new Set((await sql<{ id: string }[]>`select r.meta->>'reelId' id from links l join items r on r.id = l.to_id join items p on p.id = l.from_id where l.relation = 'evidence' and p.kind = 'play'`).map((r) => r.id));
   const upgraded = (await sql<{ n: number }[]>`select count(*)::int n from items where kind = 'play' and missing_at is null and sections->>'upgrade' is not null`)[0].n;
+  const ind = await sql<{ slug: string; independent: boolean; coupled: boolean; adapted: boolean; note: string | null }[]>`
+    select slug, coalesce((meta->>'independent')::boolean, false) independent, exists (select 1 from jsonb_array_elements_text(coalesce(meta->'coupling', '[]')) c where c not in ('scripts', 'invocation')) coupled,
+      coalesce((meta->>'adapted')::boolean, false) adapted, meta->>'portableNote' note
+    from items where kind = 'skill' and missing_at is null`;
   const full = {
     ...report,
+    c8_not_independent: ind.filter((r) => !r.independent).map((r) => r.slug),
+    c9_coupled: ind.filter((r) => r.coupled).length,
+    c9_unadapted: ind.filter((r) => r.coupled && !r.adapted).map((r) => r.slug),
     c5_process_reels: PROCESS_REELS.length,
     c5_unplayed_reels: PROCESS_REELS.filter((r) => !evidenced.has(r)),
     c5_plays: live.size,

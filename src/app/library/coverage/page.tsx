@@ -24,6 +24,11 @@ export default function CoveragePage() {
           { id: "C4", what: "Every capable tool is listed in each step", value: `${c.c4_thin_steps.length} one-tool step${c.c4_thin_steps.length === 1 ? "" : "s"}`, ok: true, note: "Steps hold every matching tool by construction; one-tool steps are where a second option would help" },
           { id: "C5", what: "Process reels become plays", value: `${c.c5_unplayed_reels.length} of ${c.c5_process_reels} unplayed`, ok: c.c5_unplayed_reels.length === 0, note: `${c.c5_plays} plays · ${c.c5_upgraded} carry an upgrade over their reel` },
           { id: "C6", what: "Capabilities come from a source", value: `${inferred} tools guessed from shelf`, ok: inferred === 0, note: `${c.c6_basis.set} hand-set · ${c.c6_basis.card} read from their card · ${c.c6_basis.shelf} defined by kind (platforms, components, kits)` },
+          ...(c.c7_skills != null ? [
+            { id: "C7", what: "Every skill sits in an outcome route", value: `${c.c7_unplaced.length} of ${c.c7_skills} unplaced`, ok: c.c7_unplaced.length === 0, note: "Skills appear under each step as the agent option" },
+            { id: "C8", what: "Every skill is independent (I1–I6)", value: `${c.c8_not_independent.length} not yet`, ok: c.c8_not_independent.length === 0, note: c.c8_not_independent.slice(0, 12).join(", ") },
+            { id: "C9", what: "Every product-tied skill has a portable version", value: `${c.c9_unadapted.length} of ${c.c9_coupled} without`, ok: c.c9_unadapted.length === 0, note: "Install folder and chat prompt are generated for every target; this counts rewrites of product-specific text" },
+          ] : []),
         ];
         return (
           <div className="pb-24">

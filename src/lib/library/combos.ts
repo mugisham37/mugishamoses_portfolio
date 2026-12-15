@@ -6,7 +6,7 @@ import { CARD, scope, type Card } from "./queries";
 
 // Reads for the combinations pages (COMBINATIONS_PLAN §6). Written by scripts/library/combine.ts.
 
-export type Step = { from: Artifact; to: Artifact; tools: string[]; sure: number };
+export type Step = { from: Artifact; to: Artifact; tools: string[]; sure: number; skills?: string[] };
 export type PathRow = { rank: number; steps: Step[]; polish: { at: Artifact; tools: string[] }[]; combos: number; score: number };
 export type OutcomeRow = { key: string; title: string; domain: string; pitch: string; goal: Artifact; position: number; paths: number; combos: number; plays: string[] };
 export type Mini = { slug: string; title: string; subcategory: string | null; kind: string };
@@ -24,7 +24,7 @@ const keep = (p: PathRow, v: Map<string, Mini>): PathRow => ({
   ...p,
   steps: p.steps.map((s) => {
     const tools = s.tools.filter((t) => v.has(t));
-    return { ...s, tools, sure: Math.min(s.sure, s.tools.slice(0, s.sure).filter((t) => v.has(t)).length) };
+    return { ...s, tools, skills: (s.skills ?? []).filter((t) => v.has(t)), sure: Math.min(s.sure, s.tools.slice(0, s.sure).filter((t) => v.has(t)).length) };
   }),
   polish: p.polish.map((x) => ({ ...x, tools: x.tools.filter((t) => v.has(t)) })),
 });
@@ -99,6 +99,11 @@ export type Coverage = {
   c5_process_reels: number; c5_unplayed_reels: string[]; c5_plays: number; c5_upgraded: number;
   c6_basis: { set: number; card: number; shelf: number; none: number };
   c6_inferred?: string[];
+  c7_skills?: number;
+  c7_unplaced: string[];
+  c8_not_independent: string[];
+  c9_coupled: number;
+  c9_unadapted: string[];
   unknown_plays: string[];
 };
 export async function coverage() {

@@ -61,12 +61,18 @@ export function PathSteps({ p, tools, show = 6 }: { p: PathRow; tools: Record<st
               <p className="mt-1 flex flex-wrap items-center gap-1 text-sm"><ArtifactChip a={s.from} /> <span aria-hidden className="text-bone/35">→</span> <ArtifactChip a={s.to} /></p>
             </div>
             <div className="flex flex-wrap gap-1.5">
-              {ts.length === 0 && <span className="text-sm text-bone/55">No visible tool does this step yet.</span>}
+              {ts.length === 0 && !s.skills?.length && <span className="text-sm text-bone/55">No visible tool does this step yet.</span>}
               {ts.slice(0, show).map((t, k) => <ToolLink key={t.slug} t={t} dim={k >= s.sure} />)}
               {ts.length > show && (
                 <details className="w-full">
                   <summary className="cursor-pointer mono-label text-[0.58rem] text-bone/60 hover:text-bone">+{ts.length - show} more</summary>
                   <div className="mt-2 flex flex-wrap gap-1.5">{ts.slice(show).map((t, k) => <ToolLink key={t.slug} t={t} dim={k + show >= s.sure} />)}</div>
+                </details>
+              )}
+              {(s.skills ?? []).length > 0 && (
+                <details className="w-full">
+                  <summary className="cursor-pointer mono-label text-[0.58rem] text-lilac/90 hover:text-bone">or with an agent: {s.skills!.length} skill{s.skills!.length === 1 ? "" : "s"}</summary>
+                  <div className="mt-2 flex flex-wrap gap-1.5">{s.skills!.slice(0, 12).map((x) => tools[x] && <ToolLink key={x} t={tools[x]} />)}{s.skills!.length > 12 && <Link href="/library/skills" className="self-center mono-label text-[0.58rem] text-bone/55 hover:text-bone">+{s.skills!.length - 12} on the Skills shelf</Link>}</div>
                 </details>
               )}
             </div>
