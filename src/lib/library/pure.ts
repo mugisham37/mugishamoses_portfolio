@@ -8,7 +8,7 @@ const KIND_HINT: Record<string, string> = {
   repo: "repo", repos: "repo", prompt: "prompt", prompts: "prompt", guide: "guide", guides: "guide", video: "video",
   videos: "video", book: "book", books: "book", film: "film", films: "film", movie: "film", job: "job", jobs: "job",
 };
-export const GROUP_ORDER = ["task", "tool", "repo", "prompt", "guide", "video", "book", "film", "learning_list", "platform", "game", "kit", "component", "play", "campaign", "reel", "job"];
+export const GROUP_ORDER = ["task", "tool", "repo", "prompt", "guide", "video", "book", "film", "learning_list", "platform", "game", "kit", "component", "play", "campaign", "reel", "skill", "job"];
 
 export type Hit = { id: number; slug: string; kind: string; title: string; recall: string | null; grp: string | null; url: string | null; pricing: string | null; has_image?: boolean };
 

@@ -20,6 +20,7 @@ const BROWSE = [
   ["Kits", "/library/kits", ["kit", "component"]],
   ["Plays", "/library/plays", ["play", "campaign"]],
   ["Reels", "/library/plays?view=reels", ["reel"]],
+  ["Skills", "/library/skills", ["skill"]],
   ["Jobs", "/library/jobs", ["job"]],
 ] as const;
 

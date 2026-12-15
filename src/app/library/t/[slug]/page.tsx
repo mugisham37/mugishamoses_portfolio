@@ -30,6 +30,9 @@ import { MOVES } from "@/content/library/moves";
 import type { PlayStage } from "@/content/library/plays";
 import { linksFrom, linksTo } from "@/lib/library/plays";
 import { toolCombos } from "@/lib/library/combos";
+import { skillFileList } from "@/lib/library/skills";
+import { TARGETS } from "@/lib/library/skillpack";
+import { site } from "@/content/site";
 import { OUTCOMES as OUTCOME_LIST } from "@/content/library/outcomes";
 import { ArtifactChip } from "@/components/library/organisms/CombineViews";
 import type { Artifact } from "@/content/library/artifacts";
@@ -267,7 +270,7 @@ async function ItemView({ slug }: { slug: string }) {
                   </span>
                 ))}
           </div>
-          {!["film", "book", "prompt", "job", "kit", "component", "play", "campaign", "reel"].includes(it.kind) && (
+          {!["film", "book", "prompt", "job", "kit", "component", "play", "campaign", "reel", "skill"].includes(it.kind) && (
             <p className="mt-5">
               <FreshDot verified={it.verified_on} withLabel />
             </p>
@@ -372,10 +375,11 @@ async function ItemView({ slug }: { slug: string }) {
           <Moves moves={MOVES[it.slug]} />
         </Section>
       )}
-      {["tool", "repo", "component", "kit", "learning_list", "platform"].includes(it.kind) && <UsedIn id={it.id} />}
-      {["tool", "repo", "component", "kit", "learning_list", "platform", "prompt", "guide"].includes(it.kind) && <Combines id={it.id} slug={it.slug} num={num} />}
+      {["tool", "repo", "component", "kit", "learning_list", "platform", "skill"].includes(it.kind) && <UsedIn id={it.id} />}
+      {["tool", "repo", "component", "kit", "learning_list", "platform", "prompt", "guide", "skill"].includes(it.kind) && <Combines id={it.id} slug={it.slug} num={num} />}
       {it.kind === "component" && <ComponentBody meta={meta} num={num} />}
       {it.kind === "kit" && <KitBody it={it} owner={owner} num={num} />}
+      {it.kind === "skill" && <SkillBody it={it} num={num} />}
       {["tool", "repo", "platform", "learning_list", "game"].includes(
         it.kind,
       ) && <ToolBody it={it} s={s} num={num} />}
@@ -1013,7 +1017,7 @@ async function PlayBody({ it, num }: { it: Detail; num: () => string }) {
   const links = await linksFrom(it.id);
   const s = it.sections as { stages?: PlayStage[]; proof?: string; check?: string; upgrade?: string | null };
   const meta = it.meta as { effort?: string; origin?: string; check?: string; personas?: string[] };
-  const tools = new Map(links.filter((l) => l.relation === "step" || l.relation === "alt").map((l) => [l.slug, l]));
+  const tools = new Map(links.filter((l) => l.relation === "step" || l.relation === "alt" || l.relation === "skill").map((l) => [l.slug, l]));
   const reels = links.filter((l) => l.relation === "evidence");
   return (
     <>
@@ -1182,5 +1186,96 @@ function Neighbours({ rows, dir }: { rows: { via: Artifact; n: number; tools: { 
         </li>
       ))}
     </ul>
+  );
+}
+
+/** A skill: install it in any agent, paste it into a chat app, read its portable instructions, adapters, files and origin. */
+async function SkillBody({ it, num }: { it: Detail; num: () => string }) {
+  const m = it.meta as Record<string, unknown>;
+  const sec = it.sections as Record<string, string | null>;
+  const name = (m.name as string) ?? it.slug.replace(/^skill-/, "");
+  const files = await skillFileList(it.id);
+  const coupling = (m.coupling as string[] | undefined) ?? [];
+  const pub = it.visibility === "public" && !it.locked;
+  const dl = `/library/export/skill/${it.slug}`;
+  const works = (m.worksWith as string[] | undefined) ?? [];
+  return (
+    <>
+      <Section n={num()} title="Use it in any agent">
+        <p className="text-sm text-bone/65">One folder, same format everywhere. Download it once, then drop it in the folder your agent reads.</p>
+        <p className="mt-4 flex flex-wrap gap-3">
+          <a href={dl} className="rounded-full border border-bone/40 px-4 py-1.5 text-sm hover:bg-bone/10" download>Download folder (.tar)</a>
+          <a href={`${dl}?format=md`} className="rounded-full border border-bone/20 px-4 py-1.5 text-sm hover:bg-bone/10" download>SKILL.md only</a>
+          <a href={`${dl}?format=flat`} className="rounded-full border border-bone/20 px-4 py-1.5 text-sm hover:bg-bone/10" download>Prompt for chat apps</a>
+        </p>
+        <ul className="mt-6 grid gap-3 md:grid-cols-2">
+          {TARGETS.map((t) => (
+            <li key={t.key} className="rounded-md border border-bone/10 bg-surface/40 p-3">
+              <p className="flex items-baseline justify-between"><span className="font-serif text-lg">{t.label}</span><span className="mono-label text-[0.55rem] text-bone/50">call: {t.call(name)}</span></p>
+              <div className="mt-2">
+                <CopyLine text={pub ? `mkdir -p ${t.dir}/${name} && curl -sL ${site.url}/toolkit/${it.slug}/raw -o ${t.dir}/${name}/SKILL.md` : `mkdir -p ${t.dir} && tar -xf ~/Downloads/${name}.tar -C ${t.dir}`} />
+              </div>
+            </li>
+          ))}
+        </ul>
+        <p className="mt-4 text-sm text-bone/55">Chat apps (Gemini with Nano Banana, ChatGPT, Claude.ai): download &ldquo;Prompt for chat apps&rdquo; and paste it as your first message; it carries the references inline.</p>
+      </Section>
+
+      <Section n={num()} title={sec.core ? "Instructions (portable)" : "Instructions"}>
+        {coupling.length > 0 && (
+          <p className="mb-4 flex flex-wrap gap-1.5">
+            {coupling.map((c) => <span key={c} className="rounded-full border border-bone/15 px-2 py-0.5 mono-label text-[0.55rem] text-bone/60">{c}</span>)}
+          </p>
+        )}
+        <Prose md={sec.core ?? sec.original} />
+        {sec.core && sec.original && (
+          <details className="mt-6 rounded-md border border-bone/10 p-4">
+            <summary className="cursor-pointer mono-label text-[0.62rem] text-bone/60">Original text (before it was made portable)</summary>
+            <Prose md={sec.original} className="mt-4" />
+          </details>
+        )}
+      </Section>
+
+      {sec.adapters && (
+        <Section n={num()} title="Adapters">
+          <p className="mb-4 text-sm text-bone/60">The tool-specific wiring the portable instructions leave out.</p>
+          <Prose md={sec.adapters} />
+        </Section>
+      )}
+
+      {files.length > 0 && (
+        <Section n={num()} title="Files it ships with">
+          <ul className="space-y-2">
+            {files.map((f) => (
+              <li key={f.path}>
+                <details className="rounded-md border border-bone/10 bg-surface/40 p-3">
+                  <summary className="cursor-pointer font-mono text-sm">{f.path} <span className="mono-label text-[0.55rem] text-bone/50">{Math.ceil(f.bytes / 1024)} KB</span></summary>
+                  <pre className="mt-3 max-h-96 overflow-auto whitespace-pre-wrap text-[0.78rem] text-bone/80">{f.body}</pre>
+                </details>
+              </li>
+            ))}
+          </ul>
+        </Section>
+      )}
+
+      <Section n={num()} title="Origin">
+        <dl className="grid gap-x-6 gap-y-2 text-sm sm:grid-cols-[10rem_1fr]">
+          {m.independence != null && (() => {
+            const ind = m.independence as Record<string, boolean>;
+            const LABEL: Record<string, string> = { I1: "no product lock-in", I2: "needs no other skill", I3: "files resolve", I4: "no secrets", I5: "installs everywhere", I6: "origin kept" };
+            const miss = Object.keys(LABEL).filter((k) => !ind[k]);
+            return <><dt className="text-bone/55">Independent</dt><dd className={miss.length ? "text-orange" : "text-ok"}>{miss.length ? `not yet: ${miss.map((k) => `${k} ${LABEL[k]}`).join(", ")}` : "yes (I1–I6)"}{typeof m.portableNote === "string" && <span className="block text-bone/60">{m.portableNote}</span>}</dd></>;
+          })()}
+          <dt className="text-bone/55">Collection</dt><dd>{String(m.collection)}{(m.alsoIn as string[] | undefined)?.length ? ` (also in ${(m.alsoIn as string[]).join(", ")})` : ""}</dd>
+          {typeof m.author === "string" && <><dt className="text-bone/55">Author</dt><dd>{m.author}</dd></>}
+          {typeof m.source === "string" && <><dt className="text-bone/55">Source</dt><dd>{m.source}</dd></>}
+          <dt className="text-bone/55">Licence</dt><dd>{(m.licence as string) ?? "unknown: check before publishing"}</dd>
+          <dt className="text-bone/55">Risk</dt><dd>{String(m.risk)}</dd>
+          {it.url && <><dt className="text-bone/55">Upstream</dt><dd><a href={it.url} className="underline underline-offset-4" target="_blank" rel="noreferrer">{it.url.replace(/^https:\/\//, "")}</a></dd></>}
+          {works.length > 0 && <><dt className="text-bone/55">Works with</dt><dd className="flex flex-wrap gap-2">{works.map((w) => <Link key={w} href={`/library/t/${w}`} className="underline decoration-bone/30 underline-offset-4">{w}</Link>)}</dd></>}
+          {(m.bundles as string[] | undefined)?.length ? <><dt className="text-bone/55">In packs</dt><dd>{[...(m.bundles as string[]), ...((m.workflows as string[] | undefined) ?? [])].join(" · ")}</dd></> : null}
+        </dl>
+      </Section>
+    </>
   );
 }
